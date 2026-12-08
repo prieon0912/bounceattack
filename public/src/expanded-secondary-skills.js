@@ -15,6 +15,8 @@ function status(r,s,type,amount,ticks){
 }
 // Use the original status artwork even when its native script is character-gated.
 function statusVisual(r,s,type,ticks,{fitBody=false,white=false}={}){
+ // Slow already has a native indicator; never overlay a second body-sized copy.
+ if(type==='slow')return;
  const foe=3-s,object=type==='root'?ids(foe,'n095','2eo3'):type==='slow'?ids(foe,'5kuy','t0fv'):ids(foe,'hk0k','j2qx');
  const original=r.originals.get(object),picture=original.def.sprite.pictures[type==='slow'?1:0];
  const marker=r.makeEntity(r.defs.get('hb4u'));Object.assign(marker,{clone:true,combatSide:foe,secondaryEffect:`secondary-${type}`,picture,width:picture.dimension.width,height:picture.dimension.height,regX:picture.dimension.width/2,regY:picture.dimension.height/2,x:body(r,foe).x,y:body(r,foe).y,visible:true,scaleX:1,scaleY:1,rotation:0});

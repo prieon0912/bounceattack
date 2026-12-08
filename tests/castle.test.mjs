@@ -53,3 +53,26 @@ test('Knight can cast Castling in midair with exactly 20 MP',()=>{
   assert.equal(r.globals.get(mp),0);
  }
 });
+
+
+test('thrown pieces regrow smoothly without replacing the intact crown or cross',()=>{
+ for(const side of [1,2])for(const form of ['pawn','queen','king']){
+  const r=game(side);freeze(r);const st=r.castle.state(side);st.form=form;st.until=r.tick+600;
+  r.castle.basic(side);r.run(1);r.run(st.detachUntil-r.tick);
+  const held=()=>r.entities.find(e=>!e.dead&&e.castleEffect==='held'&&e.combatSide===side);
+  if(form==='pawn')assert.ok(r.size(held())<=1);
+  else {assert.match(held().picture.id,/held-empty/);assert.ok(r.entities.some(e=>!e.dead&&e.castleEffect==='regrowing'));}
+  r.run(5);
+  const part=form==='pawn'?held():r.entities.find(e=>!e.dead&&e.castleEffect==='regrowing');
+  assert.ok(r.size(part)>0&&r.size(part)<CASTLE.heldSize);
+  r.run(5);assert.equal(held().picture.id,'castle-held-'+form);assert.ok(Math.abs(r.size(held())-CASTLE.heldSize)<1e-9);
+  assert.ok(!r.entities.some(e=>!e.dead&&e.castleEffect==='regrowing'));assert.deepEqual(r.faults,[]);
+ }
+});
+test('slow effects keep gameplay values without spawning duplicate body overlays',()=>{
+ const r=game();freeze(r);r.castle.status(2,{slow:4,ticks:60});
+ assert.equal(r.castle.state(1).slow.value,4);
+ r.castle.state(1).form='king';r.castle.state(1).until=r.tick+600;r.castle.crown(1);r.run(1);
+ assert.ok(!r.entities.some(e=>!e.dead&&(e.secondaryEffect==='secondary-slow'||e.castleEffect==='crown-slow')));
+ assert.ok(r.entities.some(e=>!e.dead&&e.castleEffect==='crown'));assert.deepEqual(r.faults,[]);
+});

@@ -53,12 +53,10 @@ export class CastleSystem{
  crown(side){if(!this.canHit(side))return;const r=this.r,st=this.state(side),target=3-side,token={target,next:r.tick+60};st.crown=token;
   const attack={kind:'skill',form:'king',rewarded:false};this.reward(side,attack);
   const mark=this.visual(side,'castle-crown',body(r,target).x,body(r,target).y+19,14,'crown');
-  const slowPicture=r.defs.get(sid(target,'5kuy','t0fv')).sprite.pictures[1],slow=this.visual(side,slowPicture,0,0,22,'crown-slow');
   r.spawn(mark,function*(rt,c){try{while(rt.castle.active(side)&&st.form==='king'&&st.crown===token&&rt.castle.alive(side)&&rt.castle.alive(target)){
    const victim=body(rt,target),visible=rt.castle.canHit(side);mark.x=victim.x;mark.y=victim.y+19;mark.visible=visible;
-   slow.x=victim.x;slow.y=victim.y-7;slow.visible=visible&&rt.num(rt.globals.get(sid(target,'jcf6','ec6d')))===0;slow.effects.transparency=20+30*(rt.tick%20)/20;
    if(rt.tick>=token.next){token.next+=60;if(visible)yield* rt.castle.hit(c,side,4,attack);}yield 1;
-  }}finally{mark.dead=true;slow.dead=true;if(st.crown===token)st.crown=null;}},'castle_crown');
+  }}finally{mark.dead=true;if(st.crown===token)st.crown=null;}},'castle_crown');
  }
  transitionMark(side, point) {
   const r=this.r;
@@ -194,9 +192,11 @@ export class CastleSystem{
    if(!held)held=this.visual(s,'castle-held-'+state.form,0,0,CASTLE.heldSize,'held');
    const base=body(r,s),direction=turn(r,s);
    const detached=state.detachUntil>r.tick;
+   const returning=['pawn','queen','king'].includes(state.form)&&state.detachUntil!==undefined&&!detached&&r.tick-state.detachUntil<10;
+   const returnProgress=returning?Math.max(0,(r.tick-state.detachUntil)/10):1;
    let picture='castle-held-'+state.form;
-   if(detached&&state.form==='queen')picture='castle-queen-held-empty-'+state.queenPoint;
-   if(detached&&state.form==='king')picture='castle-king-held-empty';
+   if((detached||returning)&&state.form==='queen')picture='castle-queen-held-empty-'+state.queenPoint;
+   if((detached||returning)&&state.form==='king')picture='castle-king-held-empty';
    r.setPicture(held,picture);
    let x=base.x+direction*7,y=base.y-2,size=CASTLE.heldSize,rotation=0;
    const attackAge=r.tick-(state.attackVisualAt??-100);
@@ -226,6 +226,7 @@ export class CastleSystem{
    }
    if(state.formRevealAt!==undefined&&r.tick-state.formRevealAt<12)
     size*=.2+.8*smooth((r.tick-state.formRevealAt)/12);
+   if(returning&&state.form==='pawn')size*=smooth(returnProgress);
    r.setSize(held,size);held.x=x;held.y=y;held.rotation=rotation;
    held.scaleX=Math.abs(held.scaleX)*direction;
    const stealthEnd=state.stealthUntil??0;
@@ -233,6 +234,14 @@ export class CastleSystem{
    held.effects.transparency=fade*100;
    const swinging=r.entities.some(entity=>!entity.dead&&entity.combatSide===s&&entity.castleEffect==='melee');
    held.visible=this.alive(s)&&!(detached&&state.form==='pawn')&&!swinging;
+   let regrowing=r.entities.find(e=>!e.dead&&e.castleEffect==='regrowing'&&e.combatSide===s);
+   if(returning&&state.form!=='pawn'){
+    const part=state.form==='queen'?'castle-queen-point-'+state.queenPoint:'castle-king-cross';
+    if(!regrowing)regrowing=this.visual(s,part,x,y,size,'regrowing');
+    r.setPicture(regrowing,part);r.setSize(regrowing,size*smooth(returnProgress));
+    regrowing.x=x;regrowing.y=y;regrowing.rotation=rotation;regrowing.scaleX=Math.abs(regrowing.scaleX)*direction;
+    regrowing.effects.transparency=fade*100;regrowing.visible=held.visible;
+   }else if(regrowing)regrowing.dead=true;
 
   }
  }
