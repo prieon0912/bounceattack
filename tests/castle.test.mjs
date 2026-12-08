@@ -93,3 +93,42 @@ test('queen never selects a crown point that has not finished regrowing',()=>{
  r.castle.basic(1);assert.equal(st.queenPoint,0);
  r.castle.basic(1);assert.notEqual(st.queenPoint,0);
 });
+
+
+test('rook basic and Check launch from the held piece height on either side',()=>{
+ for(const side of [1,2])for(const skill of [false,true]){
+  const r=game(side);freeze(r);const st=r.castle.state(side);st.form='rook';st.until=r.tick+600;
+  r.globals.set(id(side,'qn98','thom'),100);
+  for(const direction of [-1,1]){
+   r.globals.set(id(side,'etjn','846x'),direction===1?1:0);
+   const old=new Set(r.entities);
+   if(skill)r.castle.skill(side);else r.castle.basic(side);
+   const shot=r.entities.find(e=>!old.has(e)&&e.castleEffect==='projectile');
+   assert.equal(shot.x,body(r,side).x+direction*7);assert.equal(shot.y,body(r,side).y-2);
+  }
+ }
+});
+test('Castle roots wrap the body with white bindings instead of a floating ring',()=>{
+ for(const side of [1,2]){
+  const r=game(side);freeze(r);r.castle.status(3-side,{root:30});r.run(1);
+  const marker=r.entities.find(e=>!e.dead&&e.secondaryEffect==='secondary-root');
+  assert.equal(marker.picture.id,'reaper-march-bind');assert.equal(marker.effects.whiteSilhouette,true);
+  assert.equal(marker.x,body(r,3-side).x);assert.equal(marker.y,body(r,3-side).y);
+  assert.equal(r.num(r.get(body(r,3-side),id(3-side,'05ze','1vu0')))>0,true);
+ }
+});
+test('Knight artwork faces right before the common facing transform is applied',()=>{
+ const svg=fs.readFileSync(new URL('../public/assets/castle/knight-held.svg',import.meta.url),'utf8');
+ assert.match(svg,/transform="translate\(100 0\) scale\(-1 1\)"/);
+});
+
+test('every held piece mirrors with facing on either player side',()=>{
+ for(const side of [1,2])for(const form of Object.keys(PIECES)){
+  const r=game(side);freeze(r);const st=r.castle.state(side);st.form=form;st.until=r.tick+600;
+  for(const direction of [-1,1]){
+   r.globals.set(id(side,'etjn','846x'),direction===1?1:0);r.run(1);
+   const held=r.entities.find(e=>!e.dead&&e.castleEffect==='held'&&e.combatSide===side);
+   assert.equal(Math.sign(held.scaleX),direction);assert.equal(held.x,body(r,side).x+direction*7);
+  }
+ }
+});
