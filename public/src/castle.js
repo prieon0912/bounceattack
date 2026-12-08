@@ -210,7 +210,7 @@ export class CastleSystem{
    const smooth=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};
    if(state.form==='knight'&&attackAge<12){
     const amount=Math.sin(Math.PI*attackAge/12);
-    x=base.x+direction*(7-5*amount);y=base.y-2-7*amount;
+    x=base.x+direction*(7-5*amount);y=base.y-2-3*amount;
     size*=1+.35*amount;rotation=-direction*12*amount;
    }else if(state.form==='rook'&&Math.min(attackAge,skillAge)<12){
     x+=direction*4*Math.sin(Math.PI*Math.min(attackAge,skillAge)/12);
