@@ -10,14 +10,34 @@ function withTimeout(promise, ms, label) {
   ]).finally(() => clearTimeout(timer));
 }
 
-// HTMLImageElement.decode()/onload can stall indefinitely while the tab is in
-// the background (minimised window, another tab in front). fetch +
-// createImageBitmap keeps working there, so it is the primary path.
-async function decodeBitmap(url) {
-  const response = await withTimeout(fetch(url), TIMEOUT, "Fetch");
-  if (!response.ok) throw Error("HTTP " + response.status);
-  const blob = await response.blob();
-  return withTimeout(createImageBitmap(blob), TIMEOUT, "Bitmap decode");
+// Limit both stages independently. Preload also limits the number of blobs
+// waiting for a decode slot, so large projects cannot queue every image in memory.
+function createQueue(limit) {
+  let active = 0;
+  const waiting = [];
+  return async task => {
+    if (active >= limit) await new Promise(resolve => waiting.push(resolve));
+    else active++;
+    try {
+      return await task();
+    } finally {
+      const next = waiting.shift();
+      if (next) next();
+      else active--;
+    }
+  };
+}
+
+async function download(url) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), TIMEOUT);
+  try {
+    const response = await fetch(url, { signal: controller.signal });
+    if (!response.ok) throw Error("HTTP " + response.status);
+    return await response.blob();
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 // Fallback for formats createImageBitmap cannot read from a Blob (SVG in Chrome).
@@ -37,6 +57,8 @@ export class Assets {
     this.cache = new Map();
     this.pending = new Map();
     this.failures = [];
+    this.download = createQueue(16);
+    this.decodeImage = createQueue(4);
   }
   get(picture) {
     return picture ? this.cache.get(picture.fileurl) : null;
@@ -45,17 +67,25 @@ export class Assets {
     let lastError;
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
-        let image;
-        try {
-          image = await decodeBitmap(url);
-        } catch (error) {
-          if (!url.endsWith(".svg")) throw error;
-          image = await decodeElement(url);
-        }
-        const w = image.naturalWidth ?? image.width,
-          h = image.naturalHeight ?? image.height;
-        if (!w || !h) throw Error("Empty image");
-        return image;
+        const blob = await this.download(() => download(url));
+        return await this.decodeImage(async () => {
+          let image;
+          try {
+            image = await withTimeout(createImageBitmap(blob), TIMEOUT, "Bitmap decode");
+          } catch (error) {
+            if (!url.endsWith(".svg")) throw error;
+            const localUrl = URL.createObjectURL(blob);
+            try {
+              image = await decodeElement(localUrl);
+            } finally {
+              URL.revokeObjectURL(localUrl);
+            }
+          }
+          const w = image.naturalWidth ?? image.width;
+          const h = image.naturalHeight ?? image.height;
+          if (!w || !h) throw Error("Empty image");
+          return image;
+        });
       } catch (error) {
         lastError = error;
         // Empty SVG exports have a companion PNG; retrying that SVG cannot help.
@@ -83,17 +113,28 @@ export class Assets {
       }
       const width = Math.max(1, Math.round(picture.dimension.width));
       const height = Math.max(1, Math.round(picture.dimension.height));
-      const canvas =
-        typeof OffscreenCanvas === "function"
-          ? new OffscreenCanvas(width, height)
-          : Object.assign(document.createElement("canvas"), { width, height });
-      const ctx = canvas.getContext("2d", { willReadFrequently: true });
-      ctx.drawImage(image, 0, 0, width, height);
-      const rgba = ctx.getImageData(0, 0, width, height).data;
-      const alpha = new Uint8Array(width * height);
-      for (let i = 0; i < alpha.length; i++) alpha[i] = rgba[i * 4 + 3];
-      canvas.width = canvas.height = 1;
-      const record = { image, width, height, alpha };
+      let alpha;
+      const record = {
+        image, width, height,
+        // Rendering only reads image. Pixel collision and hit testing ask for alpha.
+        get alpha() {
+          if (alpha) return alpha;
+          const canvas =
+            typeof OffscreenCanvas === "function"
+              ? new OffscreenCanvas(width, height)
+              : Object.assign(document.createElement("canvas"), { width, height });
+          try {
+            const ctx = canvas.getContext("2d", { willReadFrequently: true });
+            ctx.drawImage(image, 0, 0, width, height);
+            const rgba = ctx.getImageData(0, 0, width, height).data;
+            alpha = new Uint8Array(width * height);
+            for (let i = 0; i < alpha.length; i++) alpha[i] = rgba[i * 4 + 3];
+            return alpha;
+          } finally {
+            canvas.width = canvas.height = 1;
+          }
+        },
+      };
       this.cache.set(picture.fileurl, record);
       return record;
     })();
@@ -121,7 +162,7 @@ export class Assets {
     // silently killed its worker, and once all workers had died the progress
     // counter froze (e.g. "1052 / 1511") with no error shown.
     await Promise.all(
-      Array.from({ length: 8 }, async () => {
+      Array.from({ length: 32 }, async () => {
         while (next < pictures.length) {
           const picture = pictures[next++];
           try {

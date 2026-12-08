@@ -41,7 +41,7 @@ export class CastleSystem{
   if(effect.slow){const state=this.state(3-s);if(state)state.slow={side:s,value:effect.slow,until:r.tick+(effect.ticks||60)};showStatusVisual(r,3-s,'slow',effect.ticks||60);}
  }
  canHit(s){const r=this.r;return this.alive(s)&&this.alive(3-s)&&!r.duo.dormant(s)&&!r.duo.dormant(3-s)&&r.num(r.globals.get(info(s).stealth))===0&&r.num(r.globals.get(info(3-s).stealth))===0;}
- hidden(e){for(const side of [1,2])if(this.active(side)&&this.state(side)?.stealthUntil>this.r.tick&&([sid(side,'00h9','n8fg'),sid(side,'n230','ocqj'),sid(side,'zlk5','79eo'),sid(side,'aadi','0y61')].includes(e.objectId)||(e.combatSide===side&&['held','native-shield'].includes(e.castleEffect))))return true;return false;}
+ hidden(e){for(const side of [1,2])if(this.active(side)&&this.state(side)?.stealthUntil>this.r.tick&&([sid(side,'00h9','n8fg'),sid(side,'zlk5','79eo'),sid(side,'aadi','0y61')].includes(e.objectId)||(e.combatSide===side&&['native-shield'].includes(e.castleEffect))))return true;return false;}
  blocksAttackCollision(a,b){return (this.hidden(a)&&b.combatSide&&b.combatSide!==a.combatSide)||(this.hidden(b)&&a.combatSide&&a.combatSide!==b.combatSide);}
  onDamage(side,source){const st=this.state(side);if(this.active(side)&&source===3-side&&st?.crown)st.crown=null;}
  slowValue(id,raw){for(const side of [1,2]){const st=this.state(side);if(!this.active(side)||!st)continue;const slow=st.slow;if(slow?.until>this.r.tick&&id===sid(slow.side,'9af4','nccn'))raw=Math.max(Number(raw),slow.value);
@@ -82,8 +82,8 @@ export class CastleSystem{
   }}finally{marker.dead=true;}},'castle_native_shield');
  }
  visual(s,pictureId,x,y,size,label){const r=this.r,picture=typeof pictureId==='string'?r.defs.get('hb4u').sprite.pictures.find(p=>p.id===pictureId):pictureId,e=r.makeEntity(r.defs.get('hb4u'));Object.assign(e,{clone:true,combatSide:s,castleEffect:label,picture,width:picture.dimension.width,height:picture.dimension.height,regX:picture.dimension.width/2,regY:picture.dimension.height/2,x,y,rotation:0,scaleX:1,scaleY:1,visible:true});r.setSize(e,size);r.entities.unshift(e);return e;}
- shot(s,attack,{x=body(this.r,s).x,y=body(this.r,s).y+2,a,speed=5,range,damage,size=12,effect=null,homing=false,art=attack.form}){
-  const r=this.r,e=this.visual(s,'castle-shot-'+art,x,y,size,'projectile');e.rotation=90-a*180/Math.PI;
+ shot(s,attack,{x=body(this.r,s).x,y=body(this.r,s).y+2,a,speed=5,range,damage,size=12,effect=null,homing=false,art=attack.form,pictureId=null}){
+  const r=this.r,e=this.visual(s,pictureId||'castle-shot-'+art,x,y,size,'projectile');e.rotation=90-a*180/Math.PI;
   r.spawn(e,function*(rt,c){let distance=0;try{while(distance<range&&rt.castle.alive(s)&&rt.castle.alive(3-s)){
    const target=body(rt,3-s);if(homing&&rt.num(rt.globals.get(info(3-s).stealth))===0)a=angle(target.x-e.x,target.y-e.y);e.rotation=90-a*180/Math.PI;
    const step=Math.min(speed,range-distance),parts=Math.max(1,Math.ceil(step));
@@ -94,23 +94,30 @@ export class CastleSystem{
    }yield 1;
   }}finally{e.dead=true;}},'castle_projectile');return e;
  }
- *melee(c,s,attack,{range,damage,dash=0,ticks=6,height=20,effect=null,centered=false,omni=false}){const r=this.r,e=body(r,s),direction=turn(r,s),slash=this.visual(s,r.defs.get('hpfj').sprite.pictures[0],e.x+direction*range*.5,e.y,range,'melee');slash.scaleX*=direction;slash.scaleY*=Math.min(28,height*2)/range;let struck=false;
-  try{for(let t=0;t<ticks&&this.alive(s)&&!this.blocked(s);t++){const beforeX=e.x;if(dash)this.move(s,direction*dash/ticks,0);slash.x=e.x+(centered?0:direction*range*.5);slash.y=e.y;slash.effects.transparency=t/ticks*85;const target=body(r,3-s),dx=(target.x-e.x)*direction;
+ *melee(c,s,attack,{range,damage,dash=0,ticks=6,height=20,effect=null,centered=false,omni=false}){const r=this.r,e=body(r,s),direction=turn(r,s),slash=this.visual(s,'castle-held-'+attack.form,e.x+direction*7,e.y,CASTLE.heldSize,'melee');slash.scaleX*=direction;let struck=false;
+  try{for(let t=0;t<ticks&&this.alive(s)&&!this.blocked(s);t++){const beforeX=e.x;if(dash)this.move(s,direction*dash/ticks,0);slash.x=e.x+direction*7;slash.y=e.y-2;slash.rotation=direction*(-25+100*t/ticks);slash.effects.transparency=0;const target=body(r,3-s),dx=(target.x-e.x)*direction;
    const swept=omni?target.x>=Math.min(beforeX,e.x)-8&&target.x<=Math.max(beforeX,e.x)+8:dx>=(centered?-range:-8)&&dx<=range;
    if(!struck&&swept&&Math.abs(target.y-e.y)<=height&&this.canHit(s)){struck=true;yield* this.hit(c,s,damage,attack,effect);}yield 1;}
   }finally{slash.dead=true;}
  }
  basic(s){const r=this.r,state=this.state(s),form=state.form,piece=PIECES[form],attack={kind:'basic',form,rewarded:false},e=body(r,s),foe=body(r,3-s),direction=turn(r,s);state.attackAt=r.tick+piece.interval;state.attackVisualAt=r.tick;
-  if(form==='pawn'||form==='knight'){state.actionUntil=r.tick+6;r.spawn(e,function*(rt,c){yield* rt.castle.melee(c,s,attack,{range:form==='pawn'?piece.range:41.25,damage:piece.damage,dash:form==='knight'?piece.dash:0});},'castle_basic');return;}
-  if(form==='bishop'){for(const dy of [-1,1])this.shot(s,attack,{a:angle(direction,dy),range:110,damage:piece.damage,size:18});return;}
-  this.shot(s,attack,{a:form==='rook'?angle(direction,0):angle(foe.x-e.x,foe.y-e.y),range:piece.range,damage:piece.damage,size:form==='rook'?18:form==='king'?22:12.6,speed:form==='rook'?4:form==='king'?5:6,homing:form==='queen'||form==='king',effect:form==='king'?{slow:4,ticks:24}:null});
+  if(form==='pawn'){
+   state.detachUntil=r.tick+piece.interval;
+   this.shot(s,attack,{x:e.x+direction*7,y:e.y-2,a:angle(direction,0),range:piece.range,damage:piece.damage,size:CASTLE.heldSize,speed:6,pictureId:'castle-held-pawn'});
+   return;
+  }
+  if(form==='knight'){state.actionUntil=r.tick+6;r.spawn(e,function*(rt,c){yield* rt.castle.melee(c,s,attack,{range:form==='pawn'?piece.range:41.25,damage:piece.damage,dash:form==='knight'?piece.dash:0});},'castle_basic');return;}
+  if(form==='bishop'){for(const dy of [-1,1])this.shot(s,attack,{x:e.x+direction*7,y:e.y+4,a:angle(direction,dy),range:110,damage:piece.damage,size:18});return;}
+  if(form==='queen')state.queenPoint=Math.floor(r.random()*4);
+  if(form==='queen'||form==='king')state.detachUntil=r.tick+piece.interval;
+  this.shot(s,attack,{x:e.x+direction*7,y:e.y+4,pictureId:form==='queen'?'castle-queen-point-'+state.queenPoint:form==='king'?'castle-king-cross':null,a:form==='rook'?angle(direction,0):angle(foe.x-e.x,foe.y-e.y),range:piece.range,damage:piece.damage,size:form==='rook'?18:form==='king'?22:12.6,speed:form==='rook'?4:form==='king'?5:6,homing:form==='queen'||form==='king',effect:form==='king'?{slow:4,ticks:24}:null});
  }
  skill(s){const r=this.r,state=this.state(s),form=state.form,e=body(r,s),foe=body(r,3-s),direction=turn(r,s),defensive=r.secondarySkills.state(s).mode==='secondary';
   const cost=defensive?castleCastling.manaCost:CASTLE.skillMana;
-  if(state.actionUntil>r.tick||state.stealthUntil>r.tick||r.num(r.globals.get(info(s).mana))<cost)return;this.mana(s,-cost);state.skillVisualAt=r.tick;
+  if(state.actionUntil>r.tick||state.stealthUntil>r.tick||r.num(r.globals.get(info(s).mana))<cost)return;this.mana(s,-cost);state.skillVisualAt=r.tick;state.skillVisualForm=form;
   if(defensive){state.castlingVisualAt=r.tick;
    if(form==='pawn')this.shield(s,3,300);
-   if(form==='knight'){state.actionUntil=r.tick+10;r.spawn(e,function*(rt){for(let i=0;i<10&&rt.castle.alive(s)&&!rt.castle.blocked(s);i++){rt.castle.move(s,-direction*4.5,i<5?2:-2);yield 1;}},'castle_retreat');}
+   if(form==='knight'){state.braceUntil=r.tick+180;state.actionUntil=r.tick+10;r.spawn(e,function*(rt){for(let i=0;i<10&&rt.castle.alive(s)&&!rt.castle.blocked(s);i++){rt.castle.move(s,-direction*4.5,i<5?2:-2);yield 1;}},'castle_retreat');}
    if(form==='bishop')this.conceal(s);
    if(form==='rook'){this.shield(s,12,300);if(this.canHit(s)&&r.num(r.globals.get(sid(3-s,'jcf6','ec6d')))===0&&Math.hypot(e.x-foe.x,e.y-foe.y)<=45){const attack={kind:'defense',form,rewarded:true};r.spawn(e,function*(rt,c){yield* rt.castle.hit(c,s,4,attack,{push:Math.sign(foe.x-e.x||direction)*15});},'castle_rook_defense');}}
    if(form==='queen')this.conceal(s,true);
@@ -146,12 +153,51 @@ export class CastleSystem{
    if(state.promotionUntil){body(r,s).x=state.lockX;body(r,s).y=state.lockY;}
    const profile=r.originals.get(sid(s,'afvb','8svk'));
    if(profile)r.setPicture(profile,'castle-profile-'+(state.form==='pawn'?'':state.form+'-')+profile.objectId);
-   const e=r.originals.get(sid(s,'n230','ocqj'));if(e){r.setPicture(e,`castle-${state.form}-${e.objectId}`);r.setSize(e,16);e.rotation=0;}
+   const e=r.originals.get(sid(s,'n230','ocqj'));if(e){r.setPicture(e,`castle-${state.form}-${e.objectId}`);r.setSize(e,16);e.rotation=0;e.effects.transparency=state.stealthUntil>r.tick?Math.min(100,(r.tick-(state.stealthUntil-180))*10):0;}
    let held=r.entities.find(e=>!e.dead&&e.castleEffect==='held'&&e.combatSide===s);
    if(!held)held=this.visual(s,'castle-held-'+state.form,0,0,CASTLE.heldSize,'held');
-   r.setPicture(held,'castle-held-'+state.form);r.setSize(held,CASTLE.heldSize);const base=body(r,s),direction=turn(r,s);
-   held.x=base.x+direction*7;held.y=base.y-2;const motionAge=r.tick-Math.max(state.skillVisualAt??-100,state.attackVisualAt??-100);held.rotation=motionAge<12?direction*Math.sin(motionAge/12*Math.PI)*-25:0;held.scaleX=Math.abs(held.scaleX)*direction;
-   held.visible=this.alive(s)&&r.num(r.globals.get(info(s).stealth))===0;
+   const base=body(r,s),direction=turn(r,s);
+   const detached=state.detachUntil>r.tick;
+   let picture='castle-held-'+state.form;
+   if(detached&&state.form==='queen')picture='castle-queen-held-empty-'+state.queenPoint;
+   if(detached&&state.form==='king')picture='castle-king-held-empty';
+   r.setPicture(held,picture);
+   let x=base.x+direction*7,y=base.y-2,size=CASTLE.heldSize,rotation=0;
+   const attackAge=r.tick-(state.attackVisualAt??-100);
+   const skillAge=r.tick-(state.skillVisualAt??-100);
+   const guardAge=r.tick-(state.castlingVisualAt??-100);
+   const smooth=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};
+   if(state.form==='knight'&&attackAge<12){
+    const amount=Math.sin(Math.PI*attackAge/12);
+    x=base.x+direction*(7-5*amount);y=base.y-2-7*amount;
+    size*=1+.35*amount;rotation=-direction*12*amount;
+   }else if(state.form==='rook'&&Math.min(attackAge,skillAge)<12){
+    x+=direction*4*Math.sin(Math.PI*Math.min(attackAge,skillAge)/12);
+   }else if(state.form==='queen'&&state.skillVisualAt>state.attackVisualAt&&skillAge<12){
+    const amount=Math.sin(Math.PI*skillAge/12);
+    x-=direction*7*amount;y+=13*amount;
+   }
+   if(['pawn','rook'].includes(state.form)&&guardAge<20){
+    const amount=Math.sin(Math.PI*guardAge/20);
+    x+=direction*2*amount;y+=3*amount;size*=1+.25*amount;
+   }
+   if(state.promotionUntil){
+    const progress=1-(state.promotionUntil-r.tick)/18;
+    size*=1-.8*smooth(progress);
+    state.promotionVisual=true;
+   }else if(state.promotionVisual){
+    state.formRevealAt=r.tick;delete state.promotionVisual;
+   }
+   if(state.formRevealAt!==undefined&&r.tick-state.formRevealAt<12)
+    size*=.2+.8*smooth((r.tick-state.formRevealAt)/12);
+   r.setSize(held,size);held.x=x;held.y=y;held.rotation=rotation;
+   held.scaleX=Math.abs(held.scaleX)*direction;
+   const stealthEnd=state.stealthUntil??0;
+   const fade=stealthEnd>r.tick?Math.min(1,(r.tick-(stealthEnd-180))/10):0;
+   held.effects.transparency=fade*100;
+   const swinging=r.entities.some(entity=>!entity.dead&&entity.combatSide===s&&entity.castleEffect==='melee');
+   held.visible=this.alive(s)&&!(detached&&state.form==='pawn')&&!swinging;
+
   }
  }
  blocksKey(key){for(const s of [1,2])if(this.active(s)){if([sid(s,69,13),sid(s,82,80),sid(s,83,40)].includes(key))return true;if(this.state(s)?.promotionUntil&&[...(s===1?[65,68,87]:[37,39,38])].includes(key))return true;}return false;}
