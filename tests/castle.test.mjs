@@ -76,3 +76,20 @@ test('slow effects keep gameplay values without spawning duplicate body overlays
  assert.ok(!r.entities.some(e=>!e.dead&&(e.secondaryEffect==='secondary-slow'||e.castleEffect==='crown-slow')));
  assert.ok(r.entities.some(e=>!e.dead&&e.castleEffect==='crown'));assert.deepEqual(r.faults,[]);
 });
+
+
+test('thrown pieces finish regrowing before the next basic attack is ready',()=>{
+ for(const side of [1,2])for(const form of ['pawn','queen','king']){
+  const r=game(side);freeze(r);const st=r.castle.state(side);st.form=form;st.until=r.tick+600;
+  r.castle.basic(side);assert.ok(st.detachUntil+10<st.attackAt);
+  r.run(st.detachUntil+10-r.tick);
+  const held=r.entities.find(e=>!e.dead&&e.castleEffect==='held'&&e.combatSide===side);
+  assert.equal(held.picture.id,'castle-held-'+form);assert.ok(held.visible);
+  assert.ok(r.tick<st.attackAt);assert.ok(!r.entities.some(e=>!e.dead&&e.castleEffect==='regrowing'));
+ }
+});
+test('queen never selects a crown point that has not finished regrowing',()=>{
+ const r=game();freeze(r);const st=r.castle.state(1);st.form='queen';st.until=r.tick+600;r.random=()=>0;
+ r.castle.basic(1);assert.equal(st.queenPoint,0);
+ r.castle.basic(1);assert.notEqual(st.queenPoint,0);
+});

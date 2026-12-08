@@ -136,14 +136,19 @@ export class CastleSystem{
  }
  basic(s){const r=this.r,state=this.state(s),form=state.form,piece=PIECES[form],attack={kind:'basic',form,rewarded:false},e=body(r,s),foe=body(r,3-s),direction=turn(r,s);state.attackAt=r.tick+piece.interval;state.attackVisualAt=r.tick;
   if(form==='pawn'){
-   state.detachUntil=r.tick+piece.interval;
+   state.detachUntil=r.tick+Math.max(1,piece.interval-14);
    this.shot(s,attack,{x:e.x+direction*7,y:e.y-2,a:angle(direction,0),range:piece.range,damage:piece.damage,size:CASTLE.heldSize,speed:6,pictureId:'castle-held-pawn'});
    return;
   }
   if(form==='knight'){state.actionUntil=r.tick+6;r.spawn(e,function*(rt,c){yield* rt.castle.melee(c,s,attack,{range:form==='pawn'?piece.range:41.25,damage:piece.damage,dash:form==='knight'?piece.dash:0});},'castle_basic');return;}
   if(form==='bishop'){for(const dy of [-1,1])this.shot(s,attack,{x:e.x+direction*7,y:e.y+4,a:angle(direction,dy),range:110,damage:piece.damage,size:18});return;}
-  if(form==='queen')state.queenPoint=Math.floor(r.random()*4);
-  if(form==='queen'||form==='king')state.detachUntil=r.tick+piece.interval;
+  if(form==='queen'){
+   const missing=state.detachUntil+10>r.tick&&state.attackVisualForm==='queen'?state.queenPoint:-1;
+   const available=[0,1,2,3].filter(point=>point!==missing);
+   state.queenPoint=available[Math.floor(r.random()*available.length)];
+  }
+  state.attackVisualForm=form;
+  if(form==='queen'||form==='king')state.detachUntil=r.tick+Math.max(1,piece.interval-14);
   this.shot(s,attack,{x:e.x+direction*7,y:e.y+4,pictureId:form==='queen'?'castle-queen-point-'+state.queenPoint:form==='king'?'castle-king-cross':null,a:form==='rook'?angle(direction,0):angle(foe.x-e.x,foe.y-e.y),range:piece.range,damage:piece.damage,size:form==='rook'?18:form==='king'?22:12.6,speed:form==='rook'?4:form==='king'?5:6,homing:form==='queen'||form==='king',effect:form==='king'?{slow:4,ticks:24}:null});
  }
  skill(s){const r=this.r,state=this.state(s),form=state.form,e=body(r,s),foe=body(r,3-s),direction=turn(r,s),defensive=r.secondarySkills.state(s).mode==='secondary';
