@@ -10,6 +10,7 @@ export const PIECES = Object.freeze({
 export function promotedPiece(random){const n=random()*100;return n<30?'knight':n<60?'bishop':n<80?'rook':n<95?'queen':'king';}
 const sid=(s,a,b)=>s===1?a:b,body=(r,s)=>r.originals.get(sid(s,'00h9','n8fg'));
 const info=s=>({character:sid(s,'y75t','s5vb'),mana:sid(s,'qn98','thom'),hp:sid(s,'akf6','7ir2'),stun:sid(s,'8w41','wyyq'),root:sid(s,'05ze','1vu0'),stealth:sid(s,'ob2m','rav6'),shield:sid(s,'cfmd','g4sc')});
+const QUEEN_POINTS=[{x:26,y:52,tx:11,ty:34},{x:40,y:47,tx:35,ty:17},{x:57,y:47,tx:58,ty:17},{x:68,y:52,tx:86,ty:34}];
 const angle=(x,y)=>Math.atan2(y,x),turn=(r,s)=>r.num(r.globals.get(sid(s,'etjn','846x')))===1?1:-1;
 export const castleCastling={character:35,name:'캐슬링',manaCost:20,cooldownTicks:0,lockVariable:false,
  icon:'assets/castle/castling-icon.svg',secondaryPictureId:'castle-castling-icon',description:'현재 기물의 방어 전술을 사용합니다.',
@@ -116,10 +117,13 @@ export class CastleSystem{
   }}finally{marker.dead=true;}},'castle_native_shield');
  }
  visual(s,pictureId,x,y,size,label){const r=this.r,picture=typeof pictureId==='string'?r.defs.get('hb4u').sprite.pictures.find(p=>p.id===pictureId):pictureId,e=r.makeEntity(r.defs.get('hb4u'));Object.assign(e,{clone:true,combatSide:s,castleEffect:label,picture,width:picture.dimension.width,height:picture.dimension.height,regX:picture.dimension.width/2,regY:picture.dimension.height/2,x,y,rotation:0,scaleX:1,scaleY:1,visible:true});r.setSize(e,size);r.entities.unshift(e);return e;}
- shot(s,attack,{x=body(this.r,s).x,y=body(this.r,s).y+2,a,speed=5,range,damage,size=12,effect=null,homing=false,art=attack.form,pictureId=null}){
-  const r=this.r,e=this.visual(s,pictureId||'castle-shot-'+art,x,y,size,'projectile');e.rotation=90-a*180/Math.PI;
+ shot(s,attack,{x=body(this.r,s).x,y=body(this.r,s).y+2,a,speed=5,range,damage,size=12,effect=null,homing=false,art=attack.form,pictureId=null,renderSize=size,pivot=null,facing=1,forwardAngle=-90,aimTicks=0}){
+  const r=this.r,e=this.visual(s,pictureId||'castle-shot-'+art,x,y,renderSize,'projectile');
+  if(pivot){e.regX=pivot.x;e.regY=pivot.y;}e.scaleX=Math.abs(e.scaleX)*facing;
+  const launchedAt=r.tick;const aim=()=>{const target=-a*180/Math.PI-forwardAngle;const delta=((target+180)%360+360)%360-180;return aimTicks?delta*Math.min(1,(r.tick-launchedAt)/aimTicks):target;};
+  e.rotation=aim();
   r.spawn(e,function*(rt,c){let distance=0;try{while(distance<range&&rt.castle.alive(s)&&rt.castle.alive(3-s)){
-   const target=body(rt,3-s);if(homing&&rt.num(rt.globals.get(info(3-s).stealth))===0)a=angle(target.x-e.x,target.y-e.y);e.rotation=90-a*180/Math.PI;
+   const target=body(rt,3-s);if(homing&&rt.num(rt.globals.get(info(3-s).stealth))===0)a=angle(target.x-e.x,target.y-e.y);e.rotation=aim();
    const step=Math.min(speed,range-distance),parts=Math.max(1,Math.ceil(step));
    for(let i=0;i<parts;i++){e.x+=Math.cos(a)*step/parts;e.y+=Math.sin(a)*step/parts;distance+=step/parts;
     if(Math.abs(e.x)>254||e.y>205||e.y<-205)return;
@@ -149,6 +153,16 @@ export class CastleSystem{
   }
   state.attackVisualForm=form;
   if(form==='queen'||form==='king')state.detachUntil=r.tick+Math.max(1,piece.interval-14);
+  if(form==='queen'){
+   const point=QUEEN_POINTS[state.queenPoint],scale=CASTLE.heldSize/100;
+   const held=r.entities.find(entity=>!entity.dead&&entity.castleEffect==='held'&&entity.combatSide===s);
+   const x=(held?.x??e.x+direction*7)+direction*(point.x-50)*scale;
+   const y=(held?.y??e.y-2)-(point.y-50)*scale;
+   this.shot(s,attack,{x,y,pictureId:'castle-queen-point-'+state.queenPoint,pivot:point,facing:direction,
+    forwardAngle:Math.atan2(point.ty-point.y,direction*(point.tx-point.x))*180/Math.PI,aimTicks:6,
+    a:angle(foe.x-x,foe.y-y),range:piece.range,damage:piece.damage,size:12.6,renderSize:CASTLE.heldSize,speed:6,homing:true});
+   return;
+  }
   this.shot(s,attack,{x:e.x+direction*7,y:e.y+(form==='rook'?-2:4),pictureId:form==='queen'?'castle-queen-point-'+state.queenPoint:form==='king'?'castle-king-cross':null,a:form==='rook'?angle(direction,0):angle(foe.x-e.x,foe.y-e.y),range:piece.range,damage:piece.damage,size:form==='rook'?18:form==='king'?22:12.6,speed:form==='rook'?4:form==='king'?5:6,homing:form==='queen'||form==='king',effect:form==='king'?{slow:4,ticks:24}:null});
  }
  skill(s){const r=this.r,state=this.state(s),form=state.form,e=body(r,s),foe=body(r,3-s),direction=turn(r,s),defensive=r.secondarySkills.state(s).mode==='secondary';
@@ -243,9 +257,9 @@ export class CastleSystem{
    if(returning&&state.form!=='pawn'){
     const part=state.form==='queen'?'castle-queen-point-'+state.queenPoint:'castle-king-cross';
     if(!regrowing)regrowing=this.visual(s,part,x,y,size,'regrowing');
-    r.setPicture(regrowing,part);r.setSize(regrowing,size*smooth(returnProgress));
+    r.setPicture(regrowing,part);r.setSize(regrowing,state.form==='queen'?size:size*smooth(returnProgress));
     regrowing.x=x;regrowing.y=y;regrowing.rotation=rotation;regrowing.scaleX=Math.abs(regrowing.scaleX)*direction;
-    regrowing.effects.transparency=fade*100;regrowing.visible=held.visible;
+    regrowing.effects.transparency=state.form==='queen'?100*(1-(1-fade)*smooth(returnProgress)):fade*100;regrowing.visible=held.visible;
    }else if(regrowing)regrowing.dead=true;
 
   }

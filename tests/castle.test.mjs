@@ -64,7 +64,7 @@ test('thrown pieces regrow smoothly without replacing the intact crown or cross'
   else {assert.match(held().picture.id,/held-empty/);assert.ok(r.entities.some(e=>!e.dead&&e.castleEffect==='regrowing'));}
   r.run(5);
   const part=form==='pawn'?held():r.entities.find(e=>!e.dead&&e.castleEffect==='regrowing');
-  assert.ok(r.size(part)>0&&r.size(part)<CASTLE.heldSize);
+  if(form==='queen'){assert.ok(Math.abs(r.size(part)-CASTLE.heldSize)<1e-9);assert.ok(part.effects.transparency>0&&part.effects.transparency<100);}else assert.ok(r.size(part)>0&&r.size(part)<CASTLE.heldSize);
   r.run(5);assert.equal(held().picture.id,'castle-held-'+form);assert.ok(Math.abs(r.size(held())-CASTLE.heldSize)<1e-9);
   assert.ok(!r.entities.some(e=>!e.dead&&e.castleEffect==='regrowing'));assert.deepEqual(r.faults,[]);
  }
@@ -130,5 +130,24 @@ test('every held piece mirrors with facing on either player side',()=>{
    const held=r.entities.find(e=>!e.dead&&e.castleEffect==='held'&&e.combatSide===side);
    assert.equal(Math.sign(held.scaleX),direction);assert.equal(held.x,body(r,side).x+direction*7);
   }
+ }
+});
+
+
+test('queen fragments leave the selected crown point at the held scale and restore without sliding',()=>{
+ const points=[{x:26,y:52},{x:40,y:47},{x:57,y:47},{x:68,y:52}];
+ for(const side of [1,2])for(const direction of [-1,1])for(let point=0;point<4;point++){
+  const r=game(side);freeze(r);const st=r.castle.state(side);st.form='queen';st.until=r.tick+600;
+  r.globals.set(id(side,'etjn','846x'),direction===1?1:0);r.run(1);r.random=()=>point/4+.01;
+  const held=r.entities.find(e=>!e.dead&&e.castleEffect==='held'&&e.combatSide===side);
+  r.castle.basic(side);const shot=r.entities.find(e=>!e.dead&&e.castleEffect==='projectile');
+  assert.equal(st.queenPoint,point);assert.equal(shot.regX,points[point].x);assert.equal(shot.regY,points[point].y);
+  assert.ok(Math.abs(shot.x-(held.x+direction*(points[point].x-50)*.15))<1e-9);
+  assert.ok(Math.abs(shot.y-(held.y-(points[point].y-50)*.15))<1e-9);
+  assert.ok(Math.abs(r.size(shot)-CASTLE.heldSize)<1e-9);assert.ok(Math.abs(shot.rotation)<1e-9);
+  r.run(st.detachUntil+5-r.tick);
+  const restored=r.entities.find(e=>!e.dead&&e.castleEffect==='regrowing');
+  assert.equal(restored.x,held.x);assert.equal(restored.y,held.y);assert.equal(restored.scaleX,held.scaleX);
+  assert.ok(restored.effects.transparency>0&&restored.effects.transparency<100);assert.deepEqual(r.faults,[]);
  }
 });
