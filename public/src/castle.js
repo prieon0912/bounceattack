@@ -60,10 +60,46 @@ export class CastleSystem{
    if(rt.tick>=token.next){token.next+=60;if(visible)yield* rt.castle.hit(c,side,4,attack);}yield 1;
   }}finally{mark.dead=true;slow.dead=true;if(st.crown===token)st.crown=null;}},'castle_crown');
  }
+ transitionMark(side, point) {
+  const r=this.r;
+  const mark=this.visual(side,'castle-king-cross',point.x,point.y,16,'recall-mark');
+  mark.effects.transparency=25;
+  r.spawn(mark,function* animate(rt){
+   try {
+    for(let tick=0;tick<18;tick++){
+     rt.setSize(mark,16+4*Math.sin(tick/18*Math.PI));
+     mark.effects.transparency=25+75*tick/18;
+     yield 1;
+    }
+   } finally {mark.dead=true;}
+  },'castle_recall_mark');
+ }
+ bishopCheck(side, attack) {
+  const r=this.r,origin={x:body(r,side).x,y:body(r,side).y},direction=turn(r,side);
+  this.state(side).actionUntil=r.tick+8;
+  for(const sign of [-1,1]){
+   const guide=this.visual(side,'castle-shot-bishop',origin.x+direction*7,origin.y+4,18,'bishop-guide');
+   guide.effects.transparency=70;
+   guide.rotation=90-angle(direction,-sign)*180/Math.PI;
+   r.spawn(guide,function* prepare(rt){
+    try {
+     for(let tick=1;tick<=8;tick++){
+      const progress=tick/8;
+      const eased=progress*progress*(3-2*progress);
+      guide.x=origin.x+direction*7*(1-eased);
+      guide.y=origin.y+4+(sign*50-4)*eased;
+      yield 1;
+     }
+     if(rt.castle.alive(side)&&!rt.castle.blocked(side))
+      rt.castle.shot(side,attack,{x:origin.x,y:origin.y+sign*50,a:angle(direction,-sign),range:140,damage:5,size:18});
+    } finally {guide.dead=true;}
+   },'castle_bishop_prepare');
+  }
+ }
  recall(side){if(!this.canHit(side))return;const r=this.r,target=3-side,victim=body(r,target),home=this.state(side).spawn;if(!home||r.num(r.globals.get(sid(target,'jcf6','ec6d')))!==0)return;
   const old={x:victim.x,y:victim.y};let found=false;
   for(const [dx,dy]of [[0,0],...[4,8,12,16,24,32].flatMap(n=>[[0,n],[-n,0],[n,0],[-n,n],[n,n]])]){victim.x=Math.max(-232,Math.min(232,home.x+dx));victim.y=Math.min(125,home.y+dy);if(!r.reach(victim,'6tzq')){found=true;break;}}
-  if(!found){victim.x=old.x;victim.y=old.y;return;}r.set(victim,sid(target,'du2p','iblx'),0);r.set(victim,sid(target,'c9o4','lgp6'),0);this.status(target,{root:120});
+  if(!found){victim.x=old.x;victim.y=old.y;return;}this.transitionMark(side,old);this.transitionMark(side,victim);r.set(victim,sid(target,'du2p','iblx'),0);r.set(victim,sid(target,'c9o4','lgp6'),0);this.status(target,{root:120});
  }
  move(s,dx,dy){const r=this.r,e=body(r,s);if(r.num(r.globals.get(info(s).root))>0)return;const steps=Math.max(1,Math.ceil(Math.hypot(dx,dy)));for(let i=0;i<steps;i++){const x=e.x,y=e.y;e.x+=dx/steps;e.y+=dy/steps;if(Math.abs(e.x)>232||e.y>130||r.reach(e,'6tzq')){e.x=x;e.y=y;break;}}}
  knockback(s,distance,settleTicks=0){const r=this.r,e=body(r,s);
@@ -126,7 +162,7 @@ export class CastleSystem{
   }
   const attack={kind:'skill',form,rewarded:false};
   if(form==='pawn'||form==='knight'){state.actionUntil=r.tick+(form==='knight'?12:8);r.spawn(e,function*(rt,c){yield* rt.castle.melee(c,s,attack,{range:form==='pawn'?8:22,damage:form==='pawn'?4:8,dash:form==='pawn'?80:53.2,ticks:8,omni:form==='pawn'});if(form==='knight'&&rt.castle.alive(s))yield* rt.castle.melee(c,s,attack,{range:24,damage:4,ticks:4,height:38,centered:true});},'castle_check');return;}
-  if(form==='bishop'){const x=e.x,y=e.y;for(const sign of [-1,1])this.shot(s,attack,{x,y:y+sign*50,a:angle(direction,-sign),range:140,damage:5,size:18});return;}
+  if(form==='bishop'){this.bishopCheck(s,attack);return;}
   if(form==='rook'){this.shot(s,attack,{a:angle(direction,0),range:184.8,damage:12,size:21.6,speed:4,effect:{push:direction*15,root:30}});return;}
   if(form==='queen'){for(let i=0;i<8;i++){const cardinal=i%2===0;this.shot(s,attack,{a:i*Math.PI/4,range:cardinal?PIECES.rook.range:PIECES.bishop.range,damage:5,size:18,speed:cardinal?4:5,art:cardinal?'rook':'bishop'});}return;}
   this.crown(s);
